@@ -1,9 +1,12 @@
-# PZ Studio
+# PZ Studio 42 Java
 
 ![PZ Studio banner](docs/brand/pz-studio-github-social-1280x640.svg)
 
-> PZ Studio — create, validate, build and live-sync
-> Project Zomboid **Build 42** Lua mods from one engine.
+> A fork of [PZ Studio](https://github.com/escapepz/pzstudio) for Project Zomboid
+> **Build 42**. The fork aims to add IDE support for decompiled game Java sources
+> and a Maven lifecycle for building Java mod JARs alongside Lua mods.
+
+The badges and published packages below refer to upstream PZ Studio.
 
 [![VS Marketplace Version](https://vsmarketplacebadges.dev/version-short/escapepz.pzstudio42.svg?style=flat-square&color=007acc&labelColor=000000)](https://marketplace.visualstudio.com/items?itemName=escapepz.pzstudio42)
 [![Open VSX Version](https://img.shields.io/open-vsx/v/escapepz/pzstudio42?style=flat-square&color=007acc&labelColor=000000)](https://open-vsx.org/extension/escapepz/pzstudio42)
@@ -22,9 +25,69 @@
   Build/Clean, per-project diagnostics and Development Sync, driven by the
   same engine.
 
-Upstream: this branch targets Build 42; the original
+PZ Studio targets Build 42. The original
 [Konijima/project-zomboid-studio](https://github.com/Konijima/project-zomboid-studio)
 repository carries Build 41 (Legacy) support.
+
+## Planned Java workflow
+
+Java support is planned for the desktop VS Code extension. The local reference
+project at `Z:\git\Github\apocalipsebr_peer_to_peer_protocol` shows the
+single-mod workflow in its `pom.xml`, `tools/LocateGameJar.java`, and
+`.vscode/tasks.json`.
+
+1. **Set up the game classpath.** Run Maven `initialize` to locate the installed
+   Project Zomboid JAR and stage it in `.local-game/`. The reference detects
+   Steam library locations and accepts `PZ_GAME_JAR` or `-Dpz.game.jar=<path>`
+   for a custom install. This runs before the first compile or Java project
+   reload so Maven can resolve the local game dependency at startup. Refresh
+   the staged JAR after a game update and reload the Java project as needed.
+2. **Browse game sources.** Follow the reference's `generate-sources` phase to
+   decompile the game's `zombie` package with Vineflower. Cache the output in
+   `decompiled/` by game JAR hash and decompiler version. The IDE uses the
+   decompiled code as a reference and Maven compiles the mod against the
+   installed game JAR. Both local game files and decompiled sources stay out of
+   version control and Workshop output.
+3. **Build and stage the mod JARs.** Run Maven `verify` from the selected
+   project's root. The reference uses JDK 25 and stages its JAR during `package`
+   under `apocalipsebr_peer_to_peer_protocol/42/media/java/client/`. Its Java
+   entrypoint is discovered in-game by ZombieBuddy. PZ Studio's Build command
+   and build tasks should run Maven and verify the staged artifacts before
+   handing off to the existing Workshop build.
+
+### One Java project, multiple mods
+
+A generated `project.json` should map each Java-enabled entry in `mods` to its
+own Java entrypoint, Maven artifact, and mod-relative destination. One Maven
+project can compile shared code from `src/main/java` and package distinct JARs
+with the entrypoint each mod's loader expects. This example includes two Java
+mods and one Lua-only mod.
+
+| `mods` key  | Java entrypoint      | JAR staged in the project source              |
+| :---------- | :------------------- | :-------------------------------------------- |
+| `alpha_mod` | `example.alpha.Main` | `alpha_mod/42/media/java/client/alpha-mod.jar` |
+| `beta_mod`  | `example.beta.Main`  | `beta_mod/42/media/java/client/beta-mod.jar`   |
+| `lua_mod`   |                      |                                               |
+
+The directories above belong to the source mods identified by the `mods` keys.
+PZ Studio then packages them for the selected Workshop targets using its existing
+mod selection rules. Projects without Java mappings continue to build without
+Maven.
+
+### Extension implementation starting points
+
+- Define the optional artifact mapping in the project schema and core model.
+  Keep the Maven invocation and artifact staging in the desktop host so the
+  schema and build planner remain browser-safe. [Project schema](pzstudio.schema.json)
+- Share the Maven build step between the extension's Build command and build
+  tasks. Surface Maven diagnostics in VS Code and stop before Workshop packaging
+  if Maven fails or a configured artifact is missing.
+  [Build command](packages/vscode-extension/src/commands/build.ts) ·
+  [Build tasks](packages/vscode-extension/src/providers/buildTaskProvider.ts)
+- Verify a Lua-only project, a single Java mod, and two Java mods sharing a Maven
+  project. Check that each JAR lands in its own source mod and reaches the
+  configured Workshop targets. The schema field names, Maven packaging strategy
+  for multiple entrypoints, and DevSync behavior are open implementation decisions.
 
 ## Highlights
 
@@ -70,7 +133,7 @@ a one-time notice on first write, and **nothing is ever uploaded**.
 Note: a process that is already running (for example the VS Code extension)
 keeps logging until it is restarted after `pzstudio usage off`.
 
-## Install
+## Install upstream PZ Studio
 
 ### CLI
 
